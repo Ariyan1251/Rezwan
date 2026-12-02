@@ -57,13 +57,7 @@ export default function App() {
             signature={
               <span className="group inline-flex flex-wrap items-baseline justify-start gap-x-[0.26em] gap-y-1">
                 <span className="text-[#EDE8DF]/95">Rezwanur</span>
-                <span className="relative italic text-[#DFBE6F] [text-shadow:0_0_32px_rgba(201,169,97,0.24)]">
-                  Ariyan
-                  <span
-                    aria-hidden="true"
-                    className="absolute inset-x-0 -bottom-0.5 h-[1.5px] origin-center bg-[#C9A961]/55 transition-transform duration-300 ease-out group-hover:scale-x-105"
-                  />
-                </span>
+                <span className="text-[#EDE8DF]/95">Ariyan</span>
               </span>
             }
             headline="Forging Ineffaceable Visuals"
