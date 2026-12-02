@@ -68,7 +68,7 @@ export function ContactSection() {
               className="mt-8 flex flex-wrap items-center gap-3"
             >
               <motion.a
-                href="mailto:rezwanur.rahman9642@gmail.com"
+                href="mailto:rezwanur.rahman9642@gmail.com?body=Hi%20Arian%2C%20I%20want%20to%20work%20with%20you"
                 {...BUTTON_INTERACTION}
                 className="inline-flex min-h-[44px] items-center gap-2 rounded-full bg-[#EDE8DF] px-6 text-xs font-semibold tracking-[0.04em] text-[#08080B] will-change-transform focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#C9A961]"
               >
