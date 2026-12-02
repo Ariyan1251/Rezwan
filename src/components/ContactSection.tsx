@@ -1,5 +1,5 @@
 import * as React from "react";
-import { ArrowUpRight, Check, Copy } from "lucide-react";
+import { ArrowUpRight, Check, Copy, Phone } from "lucide-react";
 import { AnimatePresence, motion } from "motion/react";
 import {
   BOUNCY_SPRING,
@@ -74,6 +74,15 @@ export function ContactSection() {
               >
                 <span>Send an Email</span>
                 <ArrowUpRight className="h-3.5 w-3.5" />
+              </motion.a>
+
+              <motion.a
+                href="tel:+8801552349642"
+                {...BUTTON_INTERACTION}
+                className="inline-flex min-h-[44px] items-center gap-2 rounded-full bg-[#EDE8DF] px-6 text-xs font-semibold tracking-[0.04em] text-[#08080B] will-change-transform focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#C9A961]"
+              >
+                <Phone className="h-3.5 w-3.5" />
+                <span>Make a Phone Call</span>
               </motion.a>
 
               <motion.button
