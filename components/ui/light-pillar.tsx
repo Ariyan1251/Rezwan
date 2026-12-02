@@ -1,6 +1,7 @@
 'use client';
 
 import { useEffect, useRef, useState, type CSSProperties } from 'react';
+import { getCachedTargetHz, subscribeDisplayRefresh } from '@/src/lib/displayRefresh';
 
 export interface LightPillarProps {
   topColor?: string;
@@ -508,18 +509,22 @@ const LightPillar = ({
     };
 
     const tune = (dt: number) => {
-      if (dt > 1 / 40) {
+      const targetHz = getCachedTargetHz();
+      const targetDt = 1 / targetHz;
+      if (dt > targetDt * 1.32) {
         state.slow += 1;
         state.quick = 0;
-      } else if (dt < 1 / 55) {
+      } else if (dt < targetDt * 1.1) {
         state.quick += 1;
         state.slow = 0;
       }
-      if (state.slow > 20) {
-        state.governor = Math.max(0.5, state.governor * 0.85);
+      const slowFrames = Math.max(12, Math.round(targetHz * 0.25));
+      const quickFrames = Math.max(120, Math.round(targetHz * 2.5));
+      if (state.slow > slowFrames) {
+        state.governor = Math.max(0.45, state.governor * 0.88);
         state.slow = 0;
-      } else if (state.quick > 180 && state.governor < 1) {
-        state.governor = Math.min(1, state.governor * 1.1);
+      } else if (state.quick > quickFrames && state.governor < 1) {
+        state.governor = Math.min(1, state.governor * 1.08);
         state.quick = 0;
       }
     };
@@ -528,7 +533,7 @@ const LightPillar = ({
       raf = 0;
       if (!visible || document.hidden) return;
       const s = settingsRef.current;
-      const dt = last ? Math.min(0.05, (now - last) / 1000) : 1 / 60;
+      const dt = last ? Math.min(0.05, (now - last) / 1000) : 1 / getCachedTargetHz();
       if (last) tune((now - last) / 1000);
       last = now;
       const running = !s.paused && !reduce && s.rotationSpeed !== 0;
@@ -615,6 +620,9 @@ const LightPillar = ({
 
     const resizeObserver = new ResizeObserver(resize);
     resizeObserver.observe(container);
+    const unsubscribeRefresh = subscribeDisplayRefresh(() => {
+      wakeRef.current?.();
+    });
     const intersection = new IntersectionObserver(entries => {
       visible = entries.some(entry => entry.isIntersecting);
       if (visible) {
@@ -640,6 +648,7 @@ const LightPillar = ({
       canvas.removeEventListener('webglcontextlost', onContextLost);
       canvas.removeEventListener('webglcontextrestored', onContextRestored);
       resizeObserver.disconnect();
+      unsubscribeRefresh();
       intersection.disconnect();
       window.removeEventListener('pointermove', onPointerMove);
       window.removeEventListener('pointerdown', onPointerDown);

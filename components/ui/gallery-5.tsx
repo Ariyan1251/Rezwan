@@ -37,6 +37,12 @@ const SNAP_SPRING = 0.16;
 const DRAG_SENSITIVITY_PX = 285;
 const CLICK_THRESHOLD_PX = 7;
 
+function getCardSpacingForWidth(w: number): number {
+  if (w < 640) return 236;
+  if (w < 1024) return 274;
+  return 308;
+}
+
 export function Gallery5({
   items,
   onSelectItem,
@@ -53,13 +59,17 @@ export function Gallery5({
     return Math.min(2, Math.floor(maxIndex / 2));
   }, [initialIndex, maxIndex]);
 
-  const [position, setPosition] = React.useState<number>(defaultIndex);
+  const [activeIndex, setActiveIndex] = React.useState<number>(defaultIndex);
   const [isDragging, setIsDragging] = React.useState(false);
   const [imgErrors, setImgErrors] = React.useState<Record<string, boolean>>({});
-  const [cardSpacing, setCardSpacing] = React.useState(296);
 
   const stageRef = React.useRef<HTMLDivElement>(null);
+  const cardRefs = React.useRef<(HTMLDivElement | null)[]>([]);
   const posRef = React.useRef<number>(defaultIndex);
+  const activeIndexRef = React.useRef<number>(defaultIndex);
+  const cardSpacingRef = React.useRef<number>(
+    typeof window !== "undefined" ? getCardSpacingForWidth(window.innerWidth) : 296
+  );
   const targetRef = React.useRef<number | null>(defaultIndex);
   const velocityRef = React.useRef<number>(0);
   const draggingRef = React.useRef<boolean>(false);
@@ -68,8 +78,43 @@ export function Gallery5({
   const lastTimeRef = React.useRef<number>(0);
   const lastTickRef = React.useRef<number>(0);
   const rafRef = React.useRef<number | null>(null);
+  const dragRafRef = React.useRef<number | null>(null);
   const reducedMotionRef = React.useRef<boolean>(false);
   const mountedRef = React.useRef<boolean>(true);
+
+  const applyCardTransforms = React.useCallback(
+    (pos: number) => {
+      const spacing = cardSpacingRef.current;
+      const nodes = cardRefs.current;
+      for (let idx = 0; idx < count; idx++) {
+        const el = nodes[idx];
+        if (!el) continue;
+
+        const offset = idx - pos;
+        const absOffset = Math.abs(offset);
+
+        const x = offset * spacing;
+        const y = Math.pow(absOffset, 1.65) * 19 - 14;
+        const rotateDeg = offset * 4.6;
+        const scale = Math.max(0.74, 1 - absOffset * 0.085);
+        const opacity =
+          absOffset > 3.4 ? 0 : Math.max(0, 1 - Math.max(0, absOffset - 2.1) * 0.6);
+        const zIndex = Math.max(1, 35 - Math.round(absOffset * 8));
+
+        el.style.transform = `translate3d(${x.toFixed(2)}px, ${y.toFixed(2)}px, 0) rotate(${rotateDeg.toFixed(3)}deg) scale(${scale.toFixed(4)})`;
+        el.style.opacity = opacity.toFixed(4);
+        el.style.zIndex = String(zIndex);
+        el.style.pointerEvents = absOffset > 3.2 ? "none" : "auto";
+      }
+
+      const nextActive = Math.max(0, Math.min(maxIndex, Math.round(pos)));
+      if (nextActive !== activeIndexRef.current) {
+        activeIndexRef.current = nextActive;
+        setActiveIndex(nextActive);
+      }
+    },
+    [count, maxIndex]
+  );
 
   React.useEffect(() => {
     mountedRef.current = true;
@@ -77,6 +122,9 @@ export function Gallery5({
       mountedRef.current = false;
       if (rafRef.current !== null) {
         window.cancelAnimationFrame(rafRef.current);
+      }
+      if (dragRafRef.current !== null) {
+        window.cancelAnimationFrame(dragRafRef.current);
       }
     };
   }, []);
@@ -94,21 +142,16 @@ export function Gallery5({
 
   React.useEffect(() => {
     const updateSpacing = () => {
-      const w = window.innerWidth;
-      if (w < 640) {
-        setCardSpacing(236);
-      } else if (w < 1024) {
-        setCardSpacing(274);
-      } else {
-        setCardSpacing(308);
-      }
+      cardSpacingRef.current = getCardSpacingForWidth(window.innerWidth);
+      applyCardTransforms(posRef.current);
     };
     updateSpacing();
-    window.addEventListener("resize", updateSpacing);
+    window.addEventListener("resize", updateSpacing, { passive: true });
     return () => window.removeEventListener("resize", updateSpacing);
-  }, []);
+  }, [applyCardTransforms]);
 
-  // Delta-time normalized 120Hz+ animation loop that auto-sleeps when settled
+  // Delta-time normalized high-refresh animation loop (60Hz–240Hz+) that mutates
+  // GPU transforms directly without per-frame React reconciliation.
   const startLoop = React.useCallback(() => {
     if (rafRef.current !== null) return;
 
@@ -126,9 +169,9 @@ export function Gallery5({
 
       const prev = lastTickRef.current || now;
       lastTickRef.current = now;
-      // Normalize physics to 60Hz baseline so 120Hz/144Hz/240Hz displays feel
-      // identical in timing while rendering every single display refresh frame.
-      const dtMs = Math.min(32, Math.max(1, now - prev));
+      // Normalize physics to 60Hz baseline so 60Hz/90Hz/120Hz/144Hz/240Hz displays
+      // feel identical in timing while rendering every single display refresh frame.
+      const dtMs = Math.min(48, Math.max(1, now - prev));
       const dtScale = dtMs / 16.6667;
 
       let pos = posRef.current;
@@ -179,7 +222,7 @@ export function Gallery5({
       ) {
         posRef.current = pos;
         velocityRef.current = vel;
-        setPosition(pos);
+        applyCardTransforms(pos);
       }
 
       if (settled) {
@@ -193,7 +236,7 @@ export function Gallery5({
 
     lastTickRef.current = 0;
     rafRef.current = window.requestAnimationFrame(tick);
-  }, [maxIndex]);
+  }, [applyCardTransforms, maxIndex]);
 
   // Keep bounds valid when items list changes
   React.useEffect(() => {
@@ -201,8 +244,10 @@ export function Gallery5({
     posRef.current = clamped;
     targetRef.current = clamped;
     velocityRef.current = 0;
-    setPosition(clamped);
-  }, [defaultIndex, maxIndex]);
+    activeIndexRef.current = clamped;
+    setActiveIndex(clamped);
+    applyCardTransforms(clamped);
+  }, [applyCardTransforms, defaultIndex, maxIndex]);
 
   const snapTo = React.useCallback(
     (index: number) => {
@@ -211,42 +256,62 @@ export function Gallery5({
       targetRef.current = clamped;
       if (reducedMotionRef.current) {
         posRef.current = clamped;
-        setPosition(clamped);
+        applyCardTransforms(clamped);
         return;
       }
       startLoop();
     },
-    [maxIndex, startLoop]
+    [applyCardTransforms, maxIndex, startLoop]
   );
 
   React.useEffect(() => {
+    const scheduleDragPaint = () => {
+      if (dragRafRef.current !== null) return;
+      dragRafRef.current = window.requestAnimationFrame(() => {
+        dragRafRef.current = null;
+        if (!mountedRef.current) return;
+        applyCardTransforms(posRef.current);
+      });
+    };
+
     const handlePointerMove = (e: PointerEvent) => {
       if (!draggingRef.current) return;
-      const now = performance.now();
-      const dx = e.clientX - lastXRef.current;
-      const dt = Math.max(4, now - lastTimeRef.current);
-      dragMovedPxRef.current += Math.abs(dx);
+      const samples = e.getCoalescedEvents ? e.getCoalescedEvents() : [e];
+      const events = samples.length > 0 ? samples : [e];
 
-      let deltaPos = -dx / DRAG_SENSITIVITY_PX;
-      const current = posRef.current;
-      if ((current < 0 && deltaPos < 0) || (current > maxIndex && deltaPos > 0)) {
-        deltaPos *= 0.35;
+      for (const sample of events) {
+        const now = sample.timeStamp || performance.now();
+        const dx = sample.clientX - lastXRef.current;
+        const dt = Math.max(2, now - lastTimeRef.current);
+        dragMovedPxRef.current += Math.abs(dx);
+
+        let deltaPos = -dx / DRAG_SENSITIVITY_PX;
+        const current = posRef.current;
+        if ((current < 0 && deltaPos < 0) || (current > maxIndex && deltaPos > 0)) {
+          deltaPos *= 0.35;
+        }
+
+        const nextPos = current + deltaPos;
+        const instantVel = (deltaPos / dt) * 16.6667;
+        velocityRef.current = velocityRef.current * 0.42 + instantVel * 0.58;
+        posRef.current = nextPos;
+        targetRef.current = null;
+        lastXRef.current = sample.clientX;
+        lastTimeRef.current = now;
       }
 
-      const nextPos = current + deltaPos;
-      const instantVel = (deltaPos / dt) * 16.6667;
-      velocityRef.current = velocityRef.current * 0.42 + instantVel * 0.58;
-      posRef.current = nextPos;
-      targetRef.current = null;
-      lastXRef.current = e.clientX;
-      lastTimeRef.current = now;
-      setPosition(nextPos);
+      scheduleDragPaint();
     };
 
     const handlePointerUp = () => {
       if (!draggingRef.current) return;
       draggingRef.current = false;
       setIsDragging(false);
+      if (dragRafRef.current !== null) {
+        window.cancelAnimationFrame(dragRafRef.current);
+        dragRafRef.current = null;
+      }
+      applyCardTransforms(posRef.current);
 
       const clampedVel = Math.max(-0.42, Math.min(0.42, velocityRef.current));
       velocityRef.current = clampedVel;
@@ -270,7 +335,7 @@ export function Gallery5({
       window.removeEventListener("pointerup", handlePointerUp);
       window.removeEventListener("pointercancel", handlePointerUp);
     };
-  }, [maxIndex, startLoop]);
+  }, [applyCardTransforms, maxIndex, startLoop]);
 
   const handleStagePointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
     if (e.button !== 0 && e.pointerType === "mouse") return;
@@ -281,7 +346,7 @@ export function Gallery5({
     draggingRef.current = true;
     dragMovedPxRef.current = 0;
     lastXRef.current = e.clientX;
-    lastTimeRef.current = performance.now();
+    lastTimeRef.current = e.timeStamp || performance.now();
     velocityRef.current = 0;
     targetRef.current = null;
     setIsDragging(true);
@@ -315,7 +380,6 @@ export function Gallery5({
 
   if (count === 0) return null;
 
-  const activeIndex = Math.max(0, Math.min(maxIndex, Math.round(position)));
   const activeItem = items[activeIndex];
 
   return (
@@ -356,17 +420,18 @@ export function Gallery5({
 
         <div className="relative flex h-full w-full items-center justify-center">
           {items.map((item, idx) => {
-            const offset = idx - position;
+            const offset = idx - defaultIndex;
             const absOffset = Math.abs(offset);
+            const spacing = cardSpacingRef.current;
 
-            const x = offset * cardSpacing;
+            const x = offset * spacing;
             const y = Math.pow(absOffset, 1.65) * 19 - 14;
             const rotateDeg = offset * 4.6;
             const scale = Math.max(0.74, 1 - absOffset * 0.085);
             const opacity =
               absOffset > 3.4 ? 0 : Math.max(0, 1 - Math.max(0, absOffset - 2.1) * 0.6);
             const zIndex = Math.max(1, 35 - Math.round(absOffset * 8));
-            const isCenter = absOffset < 0.35;
+            const isCenter = idx === activeIndex;
 
             const surfaceClass =
               item.surface === "paper" ? "bg-[#F4F1EA]" : "bg-[#121218]";
@@ -378,8 +443,11 @@ export function Gallery5({
             return (
               <div
                 key={item.id}
+                ref={(node) => {
+                  cardRefs.current[idx] = node;
+                }}
                 style={{
-                  transform: `translate3d(${x}px, ${y}px, 0) rotate(${rotateDeg}deg) scale(${scale})`,
+                  transform: `translate3d(${x.toFixed(2)}px, ${y.toFixed(2)}px, 0) rotate(${rotateDeg.toFixed(3)}deg) scale(${scale.toFixed(4)})`,
                   opacity,
                   zIndex,
                   willChange: "transform, opacity",

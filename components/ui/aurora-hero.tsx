@@ -14,6 +14,7 @@ import * as React from "react"
 import { Canvas, useFrame, useThree } from "@react-three/fiber"
 import * as THREE from "three"
 import { MotionConfig, motion, useReducedMotion } from "motion/react"
+import { useDisplayRefresh } from "@/src/lib/displayRefresh"
 
 /* -------------------------------------------------------------------------- */
 /*  Shaders                                                                   */
@@ -283,6 +284,8 @@ const GROUP = {
 
 interface SilkProps {
   spec: QualitySpec
+  maxDpr: number
+  targetHz: number
   colors: [string, string, string]
   background: string
   amplitude: number
@@ -291,12 +294,23 @@ interface SilkProps {
   paused: boolean
 }
 
-function Silk({ spec, colors, background, amplitude, scale, staticTime, paused }: SilkProps) {
+function Silk({ spec, maxDpr, targetHz, colors, background, amplitude, scale, staticTime, paused }: SilkProps) {
   const matRef = React.useRef<THREE.ShaderMaterial>(null)
-  const { size } = useThree()
+  const { size, setDpr, viewport } = useThree()
+  const slowFramesRef = React.useRef(0)
+  const fastFramesRef = React.useRef(0)
+  const dprScaleRef = React.useRef(1)
   // A placement tuned for landscape fills a tall viewport corner to corner and
   // leaves the copy nowhere to sit.
   const portrait = size.height > size.width
+
+  React.useEffect(() => {
+    dprScaleRef.current = 1
+    slowFramesRef.current = 0
+    fastFramesRef.current = 0
+    const native = typeof window !== "undefined" ? window.devicePixelRatio || 1 : 1
+    setDpr(Math.min(maxDpr, Math.max(1, native)))
+  }, [maxDpr, setDpr])
 
   const uniforms = React.useMemo(
     () => ({
@@ -336,7 +350,41 @@ function Silk({ spec, colors, background, amplitude, scale, staticTime, paused }
       m.uniforms.uTime.value = staticTime
       return
     }
-    if (!paused) m.uniforms.uTime.value += delta
+    if (!paused) {
+      m.uniforms.uTime.value += Math.min(delta, 0.05)
+
+      // Keep frame pacing locked to the device's native refresh rate by scaling
+      // pixel fill dynamically when GPU frames exceed the refresh budget.
+      const targetDt = 1 / targetHz
+      if (delta > targetDt * 1.38 && delta < 0.12) {
+        slowFramesRef.current += 1
+        fastFramesRef.current = 0
+      } else if (delta < targetDt * 1.12) {
+        fastFramesRef.current += 1
+        slowFramesRef.current = 0
+      }
+
+      const native = typeof window !== "undefined" ? window.devicePixelRatio || 1 : 1
+      const ceiling = Math.min(maxDpr, Math.max(1, native))
+      if (slowFramesRef.current > Math.max(12, Math.round(targetHz * 0.25))) {
+        slowFramesRef.current = 0
+        const nextScale = Math.max(0.65, dprScaleRef.current * 0.88)
+        if (nextScale !== dprScaleRef.current) {
+          dprScaleRef.current = nextScale
+          setDpr(Math.max(1, Math.min(ceiling, viewport.dpr * nextScale)))
+        }
+      } else if (
+        fastFramesRef.current > Math.max(120, Math.round(targetHz * 2.5)) &&
+        dprScaleRef.current < 1
+      ) {
+        fastFramesRef.current = 0
+        const nextScale = Math.min(1, dprScaleRef.current * 1.08)
+        if (nextScale !== dprScaleRef.current) {
+          dprScaleRef.current = nextScale
+          setDpr(Math.max(1, ceiling * nextScale))
+        }
+      }
+    }
   })
 
   return (
@@ -439,6 +487,13 @@ export function AuroraHero({
     () => "medium" as Quality
   )
   const spec = QUALITY[quality]
+  const { targetHz } = useDisplayRefresh()
+  const adaptiveMaxDpr =
+    targetHz >= 165
+      ? Math.min(spec.maxDpr, 1.5)
+      : targetHz >= 110
+      ? Math.min(spec.maxDpr, 1.75)
+      : spec.maxDpr
 
   // The fbm vertex pass is the most expensive thing on the page; there is no
   // reason to keep paying for it once the hero has scrolled away.
@@ -470,13 +525,15 @@ export function AuroraHero({
             nothing here for a screen reader to gain. */}
         <div aria-hidden className="absolute inset-0 z-0">
           <Canvas
-            dpr={[1, spec.maxDpr]}
+            dpr={[1, adaptiveMaxDpr]}
             gl={{ antialias: true, alpha: true, powerPreference: "high-performance" }}
             camera={{ position: [0, 2.05, 3.4], fov: 40 }}
             frameloop={pinned ? "demand" : onScreen ? "always" : "never"}
           >
             <Silk
               spec={spec}
+              maxDpr={adaptiveMaxDpr}
+              targetHz={targetHz}
               colors={colors}
               background={background}
               amplitude={amplitude}
