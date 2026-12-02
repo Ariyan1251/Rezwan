@@ -16,7 +16,7 @@ export function ContactSection() {
 
   const handleCopyEmail = async () => {
     try {
-      await navigator.clipboard.writeText("hello@rezwanarian.studio");
+      await navigator.clipboard.writeText("rezwanur.rahman9642@gmail.com");
       setCopied(true);
       window.setTimeout(() => setCopied(false), 2200);
     } catch {
@@ -68,7 +68,7 @@ export function ContactSection() {
               className="mt-8 flex flex-wrap items-center gap-3"
             >
               <motion.a
-                href="mailto:hello@rezwanarian.studio"
+                href="mailto:rezwanur.rahman9642@gmail.com"
                 {...BUTTON_INTERACTION}
                 className="inline-flex min-h-[44px] items-center gap-2 rounded-full bg-[#EDE8DF] px-6 text-xs font-semibold tracking-[0.04em] text-[#08080B] will-change-transform focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#C9A961]"
               >
@@ -93,7 +93,7 @@ export function ContactSection() {
                       className="inline-flex items-center gap-2"
                     >
                       <Check className="h-3.5 w-3.5 text-[#C9A961]" />
-                      <span>Copied hello@rezwanarian.studio</span>
+                      <span>Copied rezwanur.rahman9642@gmail.com</span>
                     </motion.span>
                   ) : (
                     <motion.span
@@ -105,7 +105,7 @@ export function ContactSection() {
                       className="inline-flex items-center gap-2"
                     >
                       <Copy className="h-3.5 w-3.5 text-[#C9A961]" />
-                      <span>hello@rezwanarian.studio</span>
+                      <span>rezwanur.rahman9642@gmail.com</span>
                     </motion.span>
                   )}
                 </AnimatePresence>
